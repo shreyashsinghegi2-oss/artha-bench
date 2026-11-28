@@ -6,6 +6,8 @@
 
 **Benchmarking numerical accuracy, safety, consistency, localization, explainability, and calibration in AI-generated personal-finance answers.**
 
+[![CI](https://github.com/shreyashsinghegi2-oss/artha-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/shreyashsinghegi2-oss/artha-bench/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![React](https://img.shields.io/badge/React-20232A?logo=react)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-339933?logo=node.js&logoColor=white)

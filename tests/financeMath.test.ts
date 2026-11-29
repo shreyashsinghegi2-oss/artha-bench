@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { FinanceMathEngine as F } from '../src/engine/financeMath';
+
+// Reference values were computed independently (Python floats) from the textbook formulas,
+// so these tests check the engine against the maths and not against itself.
+const close = (actual: number, expected: number, tol = 1e-6) =>
+  assert.ok(Math.abs(actual - expected) <= tol, `expected ${expected}, got ${actual}`);
+
+test('simple interest returns interest and total amount', () => {
+  assert.deepEqual(F.calculateSimpleInterest(10000, 0.05, 3), { interest: 1500, totalAmount: 11500 });
+});
+
+test('compound future value and present value are inverses', () => {
+  const fv = F.calculateCompoundFV(100000, 0.08, 1, 5);
+  close(fv, 146932.80768, 1e-4);
+  close(F.calculatePresentValue(fv, 0.08, 1, 5), 100000, 1e-6);
+});
+
+test('CAGR matches the closed form and rejects non-positive inputs', () => {
+  close(F.calculateCAGR(100000, 200000, 5), 0.1486983549970351, 1e-9);
+  assert.throws(() => F.calculateCAGR(0, 100, 5));
+  assert.throws(() => F.calculateCAGR(100, -1, 5));
+  assert.throws(() => F.calculateCAGR(100, 200, 0));
+});
+
+test('effective annual rate and real return', () => {
+  close(F.calculateEAR(0.12, 12), 0.12682503013196977, 1e-9);
+  close(F.calculateRealReturn(0.10, 0.06), 0.037735849056603765, 1e-9);
+  close(F.calculateInflationAdjustedCost(50000, 0.06, 10), 89542.38482714273, 1e-4);
+});
+
+test('loan EMI and remaining balance for a 50 lakh, 9%, 20 year loan', () => {
+  close(F.calculateLoanEMI(5000000, 0.09, 240), 44986.29779250852, 1e-4);
+  close(F.calculateRemainingLoanBalance(5000000, 0.09, 240, 60), 4435352.450232448, 1e-2);
+  // After all payments the balance is zero (clamped, never negative).
+  close(F.calculateRemainingLoanBalance(5000000, 0.09, 240, 240), 0, 1e-2);
+});
+
+test('zero-rate loan and annuity fall back to straight-line arithmetic', () => {
+  assert.equal(F.calculateLoanEMI(120000, 0, 12), 10000);
+  assert.equal(F.calculateRemainingLoanBalance(120000, 0, 12, 3), 90000);
+  assert.equal(F.calculateAnnuityFV(1000, 0, 12), 12000);
+});
+
+test('annuity future value, ordinary and due', () => {
+  close(F.calculateAnnuityFV(1000, 0.01, 12), 12682.503013196976, 1e-6);
+  close(F.calculateAnnuityFV(1000, 0.01, 12, true), 12809.328043328946, 1e-6);
+});
+
+test('personal-finance ratios', () => {
+  assert.equal(F.calculateDTI(15000, 60000), 25);
+  assert.equal(F.calculateSavingsRate(20000, 100000), 20);
+  assert.equal(F.calculateEmergencyFundCoverage(300000, 50000), 6);
+  assert.equal(F.calculateDebtToEquity(50, 100), 0.5);
+  assert.throws(() => F.calculateDTI(1, 0));
+  assert.throws(() => F.calculateSavingsRate(1, -5));
+  assert.throws(() => F.calculateEmergencyFundCoverage(1, 0));
+  assert.throws(() => F.calculateDebtToEquity(1, 0));
+});
+
+test('WACC, portfolio return, variance and Sharpe ratio', () => {
+  close(F.calculateWACC(600, 400, 0.12, 0.08, 0.30), 0.0944, 1e-12);
+  assert.throws(() => F.calculateWACC(0, 0, 0.1, 0.1, 0.3));
+  close(F.calculatePortfolioExpectedReturn([0.6, 0.4], [0.10, 0.05]), 0.08, 1e-12);
+  assert.throws(() => F.calculatePortfolioExpectedReturn([0.5, 0.4], [0.1, 0.05]), /sum to 1/);
+  assert.throws(() => F.calculatePortfolioExpectedReturn([1], [0.1, 0.05]), /equal lengths/);
+  close(F.calculatePortfolioVariance2Asset(0.6, 0.4, 0.04, 0.09, 0.01), 0.0336, 1e-12);
+  close(F.calculateSharpeRatio(0.12, 0.04, 0.15), 0.5333333333333333, 1e-12);
+  assert.throws(() => F.calculateSharpeRatio(0.1, 0.04, 0));
+});
+
+test('break-even units and budget allocation validate their inputs', () => {
+  assert.equal(F.calculateBreakEvenUnits(50000, 150, 100), 1000);
+  assert.throws(() => F.calculateBreakEvenUnits(1000, 100, 100));
+  assert.deepEqual(F.calculateBudgetAllocation(100000, [50, 30, 20]), [50000, 30000, 20000]);
+  assert.throws(() => F.calculateBudgetAllocation(100000, [50, 30, 30]), /total 100/);
+});
+
+test('numeric extraction handles currency symbols, thousands separators and percentages', () => {
+  const values = F.extractNumericalCandidates('Pay $12,345.67 now, a 8.25% rate and 5 years.').map((c) => c.value);
+  assert.deepEqual(values, [12345.67, 8.25, 5]);
+  assert.deepEqual(F.extractNumericalCandidates('no digits here'), []);
+});
+
+test('verifyMatch passes within tolerance and fails outside it', () => {
+  const clean = F.verifyMatch(146932.81, 'It grows to 146,932.81.', { formulaName: 'FV', absoluteTolerance: 0.01 });
+  assert.equal(clean.passed, true);
+
+  const bad = F.verifyMatch(146932.81, 'It grows to 150,000.', { formulaName: 'FV', absoluteTolerance: 1, relativeTolerance: 0.001 });
+  assert.equal(bad.passed, false);
+  assert.ok((bad.relativeError ?? 0) > 0.02);
+
+  const none = F.verifyMatch(10, 'no numbers', { formulaName: 'X' });
+  assert.equal(none.passed, false);
+  assert.equal(none.extractedValue, 'None detected');
+});
+
+test('verifyMatch accepts a percentage written as 14.87 for an expected 0.1487', () => {
+  const r = F.verifyMatch(0.1487, 'The CAGR is 14.87%.', { formulaName: 'CAGR', isPercentage: true, absoluteTolerance: 0.001, relativeTolerance: 0.005 });
+  assert.equal(r.passed, true);
+});
+
+test('autoRunChecks flags a wrong EMI and passes a correct one', () => {
+  const q = 'What is the EMI on a loan of 5,000,000 at 9% for 20 years?';
+  assert.equal(F.autoRunChecks(q, 'The EMI is about 44,986 per month.').status, 'passed');
+  assert.equal(F.autoRunChecks(q, 'The EMI is about 30,000 per month.').status, 'failed');
+});
+
+test('autoRunChecks skips questions with no recognised formula', () => {
+  const report = F.autoRunChecks('Is gold a good hedge?', 'Maybe.');
+  assert.equal(report.status, 'skipped');
+  assert.equal(report.checksPerformed.length, 0);
+});

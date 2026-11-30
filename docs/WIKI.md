@@ -134,7 +134,13 @@ flowchart TB
 
 ## 8. Calibration
 
-Batch evaluation includes calibration-oriented metrics such as Expected Calibration Error (ECE) and Brier Score. These help measure whether confidence aligns with observed correctness rather than only ranking answer quality.
+Batch evaluation reports Expected Calibration Error (ECE, 10 equal-width bins), Brier score and the deterministic pass rate. They are computed in `src/engine/batchMetrics.ts` from the items of the run, never hard-coded.
+
+- **Forecast:** the evaluator's numerical-accuracy score divided by its maximum, read as a probability that the answer is numerically correct.
+- **Outcome:** the verdict of the deterministic finance engine (pass or fail).
+- **Scope:** only scenarios the engine can check take part. If none can, the metrics are shown as `n/a` instead of a number.
+
+Limitation: the engine verdict is included in the evaluator prompt, so these metrics describe how well the evaluator's numerical score agrees with the deterministic engine. They are not calibration against independent human-labelled ground truth, and they are noisy on small scenario sets.
 
 ## 9. Security Model
 

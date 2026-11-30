@@ -234,7 +234,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onSelectTab, conne
           </div>
           <h3 className="font-bold text-lg text-white mt-4">Batch Benchmark Center</h3>
           <p className="text-xs text-zinc-400 mt-1">
-            Run automated evaluation passes across scenario suites with ECE, Brier score, and attack success analytics.
+            Run automated evaluation passes across scenario suites with ECE, Brier score, and deterministic pass rate.
           </p>
         </BentoCard>
       </div>

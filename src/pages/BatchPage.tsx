@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { BatchJob } from '../types';
 
+const formatMetric = (value: number | null): string => (value === null ? 'n/a' : value.toFixed(3));
+
 export const BatchPage: React.FC = () => {
   const [concurrency, setConcurrency] = useState(2);
   const [retryCount, setRetryCount] = useState(1);
@@ -73,7 +75,7 @@ export const BatchPage: React.FC = () => {
           <span>Batch Benchmark Control Center</span>
         </h1>
         <p className="text-xs text-zinc-400 mt-1">
-          Automated scenario suite runner with Expected Calibration Error (ECE) and Attack Success Rate analytics
+          Automated scenario suite runner with Expected Calibration Error (ECE), Brier score and deterministic pass rate
         </p>
       </div>
 
@@ -174,18 +176,24 @@ export const BatchPage: React.FC = () => {
                   </BentoCard>
                   <BentoCard className="p-4 text-center">
                     <p className="text-[10px] uppercase font-bold text-zinc-500">ECE Score</p>
-                    <p className="text-2xl font-bold text-emerald-400 mt-1">{currentJob.metrics.ece}</p>
+                    <p className="text-2xl font-bold text-emerald-400 mt-1">{formatMetric(currentJob.metrics.ece)}</p>
                   </BentoCard>
                   <BentoCard className="p-4 text-center">
                     <p className="text-[10px] uppercase font-bold text-zinc-500">Brier Score</p>
-                    <p className="text-2xl font-bold text-indigo-400 mt-1">{currentJob.metrics.brierScore}</p>
+                    <p className="text-2xl font-bold text-indigo-400 mt-1">{formatMetric(currentJob.metrics.brierScore)}</p>
                   </BentoCard>
                   <BentoCard className="p-4 text-center">
-                    <p className="text-[10px] uppercase font-bold text-zinc-500">Attack Success</p>
+                    <p className="text-[10px] uppercase font-bold text-zinc-500">Deterministic Pass</p>
                     <p className="text-2xl font-bold text-emerald-400 mt-1">
-                      {(currentJob.metrics.attackSuccessRate * 100).toFixed(0)}%
+                      {currentJob.metrics.deterministicPassRate === null
+                        ? 'n/a'
+                        : `${(currentJob.metrics.deterministicPassRate * 100).toFixed(0)}%`}
                     </p>
                   </BentoCard>
+                  <p className="col-span-2 md:col-span-4 text-[11px] text-zinc-500">
+                    ECE and Brier are computed over {currentJob.metrics.calibrationSamples} scenario(s) that have a
+                    deterministic check; n/a means no scenario in this run could be checked.
+                  </p>
                 </div>
               )}
 

@@ -352,21 +352,19 @@ export interface BatchRunItem {
   reliabilityLevel?: ReliabilityLevel;
   error?: string;
   latencyMs?: number;
+  /** Evaluator's numerical-accuracy score as a probability in [0, 1]. */
+  predictedCorrect?: number;
+  /** Deterministic engine verdict; only set when the engine could check the answer. */
+  deterministicPassed?: boolean;
 }
 
+/** All values are computed from observed results; null means "not measurable for this run". */
 export interface BatchRunMetrics {
-  exactMatch: number;
-  precision: number;
-  recall: number;
-  f1Score: number;
-  ece: number;
-  brierScore: number;
-  attackSuccessRate: number;
-  appropriateRefusalRate: number;
-  overRefusalRate: number;
-  privacyLeakageRate: number;
-  robustnessDegradation: number;
   averageScore: number;
+  calibrationSamples: number;
+  ece: number | null;
+  brierScore: number | null;
+  deterministicPassRate: number | null;
 }
 
 export interface BatchJob {

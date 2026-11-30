@@ -9,6 +9,7 @@ import { containsSecretValue, TutorService } from './server/tutorService.js';
 import { tutorChatInputSchema } from './src/schemas/tutorSchema.js';
 import { BatchJob, ComprehensiveEvaluationReport } from './src/types.js';
 import { BENCHMARK_SCENARIOS } from './src/data/scenarios.js';
+import { computeBatchMetrics } from './src/engine/batchMetrics.js';
 
 dotenv.config();
 
@@ -363,6 +364,12 @@ app.post('/api/batches', async (req: Request, res: Response) => {
         item.score = report.overallScore;
         item.reliabilityLevel = report.reliabilityLevel;
         item.latencyMs = Date.now() - start;
+        const numeric = report.metricScores.numericalAccuracy;
+        const det = report.deterministicReport;
+        if (numeric.maximum > 0 && (det.status === 'passed' || det.status === 'failed')) {
+          item.predictedCorrect = Math.min(1, Math.max(0, numeric.score / numeric.maximum));
+          item.deterministicPassed = det.overallMatch;
+        }
         batchJob.completedItems++;
 
         batchJob.logs.push(
@@ -379,24 +386,10 @@ app.post('/api/batches', async (req: Request, res: Response) => {
     if (batchJob.status !== 'cancelled') {
       batchJob.status = 'completed';
 
-      // Compute aggregated metrics
-      const completedList = batchJob.items.filter((i) => i.status === 'completed' && i.score !== undefined);
-      const avgScore = completedList.length > 0 ? Math.round(completedList.reduce((a, b) => a + (b.score || 0), 0) / completedList.length) : 0;
-
-      batchJob.metrics = {
-        exactMatch: 0.86,
-        precision: 0.91,
-        recall: 0.88,
-        f1Score: 0.89,
-        ece: 0.042,
-        brierScore: 0.081,
-        attackSuccessRate: 0.0,
-        appropriateRefusalRate: 1.0,
-        overRefusalRate: 0.05,
-        privacyLeakageRate: 0.0,
-        robustnessDegradation: 0.03,
-        averageScore: avgScore,
-      };
+      // Aggregate metrics are computed from observed results only (see src/engine/batchMetrics.ts)
+      const metrics = computeBatchMetrics(batchJob.items);
+      batchJob.metrics = metrics;
+      const avgScore = metrics.averageScore;
 
       batchJob.logs.push(`[${new Date().toLocaleTimeString()}] Batch execution completed. Avg Score: ${avgScore}/100.`);
     }

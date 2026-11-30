@@ -51,7 +51,7 @@ The framework also applies hard caps for serious failures such as calculation mi
 - **Adaptive multi-model review** for higher-risk or current questions
 - **Provider verification and diagnostics** before showing live AI status
 - **Regulatory evidence research** across selected finance/regulatory domains
-- **Batch benchmark runner** with calibration metrics including ECE and Brier Score
+- **Batch benchmark runner** with ECE, Brier score and deterministic pass rate computed from observed results (`n/a` when a run has no deterministically checkable scenario)
 - **Traceable report verification** using SHA-256 verification codes
 
 ---

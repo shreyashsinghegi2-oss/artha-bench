@@ -91,21 +91,87 @@ The core design principle is simple:
 
 ## Setup
 
-Configure the Groq API key as a **server-side environment variable**:
+Requires Node.js 22 (the version CI uses) and npm.
+
+```bash
+git clone https://github.com/shreyashsinghegi2-oss/artha-bench.git
+cd artha-bench
+npm install
+cp .env.example .env     # then set GROQ_API_KEY in .env
+```
+
+Configure the Groq API key as a **server-side environment variable** only:
 
 ```env
 GROQ_API_KEY=
 ```
 
-Never commit real API keys or expose them through client-side environment variables.
+Never commit real API keys or expose them through client-side environment variables. All other variables in `.env.example` (model names, rate limits, request timeout) have working defaults.
 
 ### Verify locally
 
 ```bash
-npm install
-npm run lint
-npm test
-npm run build
+npm run lint     # tsc --noEmit
+npm test         # node:test suite in tests/
+npm run build    # vite build + server bundle in dist/
+```
+
+`npm run verify` runs all three in order. The same steps run in CI on every push and pull request.
+
+---
+
+## Usage
+
+```bash
+npm run dev      # development server on http://localhost:3000 (set PORT to change)
+npm run build && NODE_ENV=production npm start   # serve the production build
+```
+
+Open the app and use **AI Connections** to test the Groq connection. Live-model status is only shown after a real server-side check succeeds. Without a key, the deterministic finance engine and its tests still run.
+
+Main HTTP endpoints (all under `/api`):
+
+| Route | Purpose |
+|---|---|
+| `GET /health` | Server, deterministic engine and Groq status |
+| `POST /providers/groq/verify` | Real verification call to Groq |
+| `POST /evaluate-answer` | Score one answer across the seven dimensions |
+| `POST /batches`, `GET /batches/:id` | Run and read a batch benchmark |
+| `POST /reports`, `GET /reports/:id/verify` | Store a report and check its SHA-256 verification code |
+| `POST /tutor/chat` | Financial Tutor (English, Hindi, Hinglish) |
+
+See [docs/WIKI.md](docs/WIKI.md) for the architecture and [METHODOLOGY.md](METHODOLOGY.md) for the scoring rules.
+
+---
+
+## Results
+
+No benchmark results are published in this repository yet. Batch runs need a valid `GROQ_API_KEY`, and the app computes ECE, Brier score and deterministic pass rate from the results of each run you perform. Numbers in this project should be quoted from a run you can reproduce, not from this README.
+
+---
+
+## Limitations
+
+- Model-based review depends on Groq-hosted models, so scores can vary between runs and between model versions.
+- The deterministic engine only checks scenarios it has formulas for. Other answers are reviewed by the models alone and the batch runner reports the deterministic pass rate as `n/a` when nothing could be checked.
+- Localization rules target Indian personal finance. Other jurisdictions are not covered.
+- Reports and batch jobs are held in server memory and are lost on restart.
+- This is a research prototype, not certified financial, legal or tax advice.
+
+---
+
+## Citation
+
+If you use Artha Bench in your work, please cite it (GitHub also reads [CITATION.cff](CITATION.cff)):
+
+```bibtex
+@software{singh_artha_bench_2026,
+  author  = {Singh, Shreyash},
+  title   = {Artha Bench: AI Financial Reliability Evaluation Framework},
+  year    = {2026},
+  url     = {https://github.com/shreyashsinghegi2-oss/artha-bench},
+  license = {MIT}
+}
 ```
 
 ---

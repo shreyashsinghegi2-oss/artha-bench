@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Artha Bench: AI Financial Reliability Evaluation Framework"
+type: software
+authors:
+  - family-names: Singh
+    given-names: Shreyash
+repository-code: "https://github.com/shreyashsinghegi2-oss/artha-bench"
+license: MIT
+date-released: "2026-12-01"
+abstract: >-
+  A research framework for evaluating AI-generated personal-finance answers on
+  numerical accuracy, safety, reasoning consistency, localization, assumption
+  transparency, explainability and completeness, combining deterministic
+  financial calculations with independent model review.
+keywords:
+  - llm-evaluation
+  - financial-ai
+  - benchmark
+  - india

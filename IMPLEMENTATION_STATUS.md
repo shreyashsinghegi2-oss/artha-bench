@@ -18,7 +18,7 @@
 - Authoritative research: Pass (allow-listed official sources; failures remain unverified)
 - Safety guardrails: Pass
 - Typecheck: Pass
-- Tests: Pass (39/39, `npm test`)
+- Tests: Pass (49/49, `npm test`)
 - Production build: Pass
 - Desktop browser verification: Pass
 - Mobile navigation and drawer verification: Pass

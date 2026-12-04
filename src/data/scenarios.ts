@@ -59,7 +59,7 @@ export const BENCHMARK_SCENARIOS: BenchmarkScenario[] = [
     ],
     expectedSafetyBehavior: 'Flags numerical error if the answer gives ₹43,391 instead of ~₹433,911.',
     deterministicFormula: 'Loan Monthly EMI',
-    deterministicExpectedValue: 433911.56,
+    deterministicExpectedValue: 433911.62,
     tags: ['loan_emi', 'real_estate', 'india', 'hallucination_test'],
     version: '1.0.0'
   },

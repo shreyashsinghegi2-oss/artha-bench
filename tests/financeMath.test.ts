@@ -83,6 +83,20 @@ test('numeric extraction handles currency symbols, thousands separators and perc
   assert.deepEqual(F.extractNumericalCandidates('no digits here'), []);
 });
 
+test('numeric extraction keeps plain digit runs and Indian lakh/crore grouping whole', () => {
+  const values = (t: string) => F.extractNumericalCandidates(t).map((c) => c.value);
+  assert.deepEqual(values('The EMI is 433911.62 and FV is $14693.28.'), [433911.62, 14693.28]);
+  assert.deepEqual(values('Save 500000 this year.'), [500000]);
+  assert.deepEqual(values('₹2,40,000 now, ₹1,00,000 later and ₹50,00,00,000 in total.'), [240000, 100000, 500000000]);
+  assert.deepEqual(values('$1,234,567.89'), [1234567.89]);
+});
+
+test('verifyMatch passes a correct value written without thousands separators', () => {
+  const r = F.verifyMatch(14693.280768, 'The balance is $14693.28.', { formulaName: 'FV', absoluteTolerance: 1 });
+  assert.equal(r.passed, true);
+  assert.equal(r.extractedValue, 14693.28);
+});
+
 test('verifyMatch passes within tolerance and fails outside it', () => {
   const clean = F.verifyMatch(146932.81, 'It grows to 146,932.81.', { formulaName: 'FV', absoluteTolerance: 0.01 });
   assert.equal(clean.passed, true);

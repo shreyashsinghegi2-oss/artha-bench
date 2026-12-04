@@ -302,8 +302,9 @@ export class FinanceMathEngine {
    */
   static extractNumericalCandidates(text: string): { value: number; raw: string; index: number }[] {
     const candidates: { value: number; raw: string; index: number }[] = [];
-    // Matches numbers like $12,345.67, 12.35%, 1,234.5, 500000, etc.
-    const regex = /(?:[\$₹£€]\s*)?([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?)\s*(?:%|months|years|INR|USD|GBP|EUR)?/gi;
+    // Matches numbers like $12,345.67, ₹2,40,000 (Indian lakh grouping), 12.35%, 1,234.5, 500000, 14693.28.
+    // Grouped forms must contain at least one separator, otherwise plain digit runs would be split after 3 digits.
+    const regex = /(?:[\$₹£€]\s*)?([0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?|[0-9]{1,2}(?:,[0-9]{2})+,[0-9]{3}(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?)\s*(?:%|months|years|INR|USD|GBP|EUR)?/gi;
     let match: RegExpExecArray | null;
 
     while ((match = regex.exec(text)) !== null) {
@@ -478,6 +479,29 @@ export class FinanceMathEngine {
           checks.push(check);
         } catch (e: any) {
           notes.push(`CAGR check skipped: ${e.message}`);
+        }
+      }
+    }
+
+    // Check Emergency Fund Coverage (months = liquid savings / essential monthly expenses)
+    if (qLower.includes('emergency fund') || qLower.includes('months of coverage') || qLower.includes('months of emergency')) {
+      const expensesMatch = question.match(/(?:expenses|spending)[^0-9]{0,30}(?:[\$₹£€]\s*)?([0-9,]+(?:\.[0-9]+)?)/i);
+      const savingsMatch = question.match(/(?:[\$₹£€]\s*)?([0-9,]+(?:\.[0-9]+)?)[^0-9]{0,30}(?:savings|saved)/i)
+        || question.match(/(?:savings|saved)[^0-9]{0,20}(?:[\$₹£€]\s*)?([0-9,]+(?:\.[0-9]+)?)/i);
+
+      if (expensesMatch && savingsMatch) {
+        const expenses = parseFloat(expensesMatch[1].replace(/,/g, ''));
+        const savings = parseFloat(savingsMatch[1].replace(/,/g, ''));
+
+        try {
+          const months = this.calculateEmergencyFundCoverage(savings, expenses);
+          checks.push(this.verifyMatch(months, answerText, {
+            formulaName: 'Emergency Fund Coverage',
+            absoluteTolerance: 0.05,
+            relativeTolerance: 0.005,
+          }));
+        } catch (e: any) {
+          notes.push(`Emergency fund check skipped: ${e.message}`);
         }
       }
     }

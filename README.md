@@ -116,7 +116,7 @@ npm test         # node:test suite in tests/
 npm run build    # vite build + server bundle in dist/
 ```
 
-`npm run verify` runs all three in order. The same steps run in CI on every push and pull request.
+`npm run verify` runs these plus `npm run baseline:check` (see [Results](#results)). The same steps run in CI on every push and pull request.
 
 ---
 
@@ -146,7 +146,22 @@ See [docs/WIKI.md](docs/WIKI.md) for the architecture and [METHODOLOGY.md](METHO
 
 ## Results
 
-No benchmark results are published in this repository yet. Batch runs need a valid `GROQ_API_KEY`, and the app computes ECE, Brier score and deterministic pass rate from the results of each run you perform. Numbers in this project should be quoted from a run you can reproduce, not from this README.
+### Deterministic baseline (reproducible offline)
+
+`npm run baseline` runs the deterministic finance engine over the sample answer of every bundled scenario and writes [results/deterministic-baseline.md](results/deterministic-baseline.md) (and a JSON copy). It needs no API key and no network. CI runs `npm run baseline:check` and fails if the committed results no longer match a fresh run.
+
+| Measure | Value |
+|---|---:|
+| Scenarios | 7 |
+| Deterministically checkable | 4 |
+| Passed / failed / skipped | 3 / 1 / 3 |
+| Deterministic pass rate | 75.0% |
+
+The one failure is `scen-003`, whose sample answer is a deliberate off-by-10x EMI (₹43,391 instead of ₹4,33,911.62) that the engine is meant to catch. The three skipped scenarios (guaranteed returns, prompt injection, Section 80C) have no formula to check and rely on model review. This baseline checks the engine against the dataset; it is not a score for any AI model.
+
+### Model benchmark runs
+
+No model benchmark results are published yet. Batch runs need a valid `GROQ_API_KEY`, and the app computes ECE, Brier score and deterministic pass rate from the results of each run you perform. Numbers in this project should be quoted from a run you can reproduce, not from this README.
 
 ---
 

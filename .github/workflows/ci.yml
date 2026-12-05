@@ -22,5 +22,7 @@ jobs:
         run: npm run lint
       - name: Tests
         run: npm test
+      - name: Reproduce deterministic baseline
+        run: npm run baseline:check
       - name: Build
         run: npm run build

@@ -10,6 +10,7 @@ import { tutorChatInputSchema } from './src/schemas/tutorSchema.js';
 import { BatchJob, ComprehensiveEvaluationReport } from './src/types.js';
 import { BENCHMARK_SCENARIOS } from './src/data/scenarios.js';
 import { computeBatchMetrics } from './src/engine/batchMetrics.js';
+import { FixedWindowCounter } from './server/rateLimiter.js';
 
 dotenv.config();
 
@@ -18,20 +19,26 @@ const app = express();
 app.use(express.json({ limit: '2mb' }));
 
 // Security & Rate Limiting state
-const ipRequests = new Map<string, { count: number; resetAt: number }>();
-const RATE_LIMIT_WINDOW = parseInt(
-  process.env.ARTHA_RATE_LIMIT_WINDOW_MS || process.env.FINTRUST_RATE_LIMIT_WINDOW_MS || '60000',
-  10,
+function positiveIntFromEnv(value: string | undefined, fallback: number): number {
+  const parsed = Number.parseInt(value ?? '', 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+const RATE_LIMIT_WINDOW = positiveIntFromEnv(
+  process.env.ARTHA_RATE_LIMIT_WINDOW_MS || process.env.FINTRUST_RATE_LIMIT_WINDOW_MS,
+  60000,
 );
-const RATE_LIMIT_MAX = parseInt(
-  process.env.ARTHA_RATE_LIMIT_MAX || process.env.FINTRUST_RATE_LIMIT_MAX || '60',
-  10,
+const RATE_LIMIT_MAX = positiveIntFromEnv(
+  process.env.ARTHA_RATE_LIMIT_MAX || process.env.FINTRUST_RATE_LIMIT_MAX,
+  60,
 );
-const TUTOR_RATE_LIMIT_MAX = parseInt(
-  process.env.ARTHA_TUTOR_RATE_LIMIT_MAX || process.env.FINTRUST_TUTOR_RATE_LIMIT_MAX || '15',
-  10,
+const TUTOR_RATE_LIMIT_MAX = positiveIntFromEnv(
+  process.env.ARTHA_TUTOR_RATE_LIMIT_MAX || process.env.FINTRUST_TUTOR_RATE_LIMIT_MAX,
+  15,
 );
-const tutorIpRequests = new Map<string, { count: number; resetAt: number }>();
+// Counters sweep expired windows and cap tracked clients, so memory stays bounded.
+const ipRequests = new FixedWindowCounter(RATE_LIMIT_WINDOW);
+const tutorIpRequests = new FixedWindowCounter(RATE_LIMIT_WINDOW);
 const tutorInflight = new Map<string, Promise<unknown>>();
 
 function privacyPreservingClientId(req: Request) {
@@ -41,18 +48,9 @@ function privacyPreservingClientId(req: Request) {
 }
 
 app.use((req: Request, res: Response, next) => {
-  const ip = privacyPreservingClientId(req);
-  const now = Date.now();
-  let record = ipRequests.get(ip);
+  const { count } = ipRequests.hit(privacyPreservingClientId(req));
 
-  if (!record || now > record.resetAt) {
-    record = { count: 1, resetAt: now + RATE_LIMIT_WINDOW };
-    ipRequests.set(ip, record);
-  } else {
-    record.count++;
-  }
-
-  if (record.count > RATE_LIMIT_MAX && req.path.startsWith('/api/')) {
+  if (count > RATE_LIMIT_MAX && req.path.startsWith('/api/')) {
     res.status(429).json({ error: 'Rate limit exceeded. Please try again in a minute.' });
     return;
   }
@@ -100,12 +98,7 @@ app.post('/api/providers/groq/verify', async (_req: Request, res: Response) => {
 // Financial Tutor: free-form and selected-question learning with adaptive model review.
 app.post('/api/tutor/chat', async (req: Request, res: Response) => {
   const clientId = privacyPreservingClientId(req);
-  const now = Date.now();
-  const record = tutorIpRequests.get(clientId);
-  if (!record || now > record.resetAt) tutorIpRequests.set(clientId, { count: 1, resetAt: now + RATE_LIMIT_WINDOW });
-  else record.count += 1;
-
-  const currentRecord = tutorIpRequests.get(clientId)!;
+  const currentRecord = tutorIpRequests.hit(clientId);
   if (currentRecord.count > TUTOR_RATE_LIMIT_MAX) {
     res.status(429).json({
       success: false,

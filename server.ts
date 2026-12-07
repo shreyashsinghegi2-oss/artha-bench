@@ -290,8 +290,8 @@ app.get('/api/reports/:id/verify', (req: Request, res: Response) => {
     overallScore: report.overallScore,
     reliabilityLevel: report.reliabilityLevel,
     verificationCode: report.verificationCode,
-    primaryModel: report.providerMetadata.primaryModel,
-    secondaryModel: report.providerMetadata.secondaryModel,
+    primaryModel: report.providerMetadata?.primaryModel,
+    secondaryModel: report.providerMetadata?.secondaryModel,
   });
 });
 

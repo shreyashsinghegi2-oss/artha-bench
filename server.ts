@@ -47,10 +47,12 @@ function privacyPreservingClientId(req: Request) {
   return createHash('sha256').update(`${salt}:${raw}`).digest('hex').slice(0, 24);
 }
 
-app.use((req: Request, res: Response, next) => {
+// Mounted on '/api' so it matches paths the same way the routes do (case-insensitively)
+// and never counts pages or static assets served by the same app.
+app.use('/api', (req: Request, res: Response, next) => {
   const { count } = ipRequests.hit(privacyPreservingClientId(req));
 
-  if (count > RATE_LIMIT_MAX && req.path.startsWith('/api/')) {
+  if (count > RATE_LIMIT_MAX) {
     res.status(429).json({ error: 'Rate limit exceeded. Please try again in a minute.' });
     return;
   }

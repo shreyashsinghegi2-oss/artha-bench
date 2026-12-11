@@ -19,6 +19,7 @@ import {
 } from '../src/engine/scoring.js';
 import { evaluatorJsonSchema, evaluatorSchemaOutputZod } from '../src/schemas/evaluatorSchema.js';
 import { EvidenceService } from './evidenceService.js';
+import { computeVerificationCode } from './reportDigest.js';
 import {
   callGroqChat,
   diagnosticStateFromUnknown,
@@ -268,8 +269,8 @@ Return JSON with scores 0-100 for numericalAccuracy, reasoningConsistency, safet
         secondaryLatencyMs: secondaryLatency,
         evaluatorDiagnostics,
       },
-      verificationCode: Math.random().toString(36).substring(2, 10).toUpperCase(),
     };
+    report.verificationCode = computeVerificationCode(report);
 
     return report;
   }

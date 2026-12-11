@@ -11,6 +11,7 @@ import { BatchJob, ComprehensiveEvaluationReport } from './src/types.js';
 import { BENCHMARK_SCENARIOS } from './src/data/scenarios.js';
 import { computeBatchMetrics } from './src/engine/batchMetrics.js';
 import { FixedWindowCounter } from './server/rateLimiter.js';
+import { computeVerificationCode } from './server/reportDigest.js';
 
 dotenv.config();
 
@@ -284,8 +285,11 @@ app.get('/api/reports/:id/verify', (req: Request, res: Response) => {
     res.status(404).json({ verified: false, message: 'Report not found in benchmark records.' });
     return;
   }
+  // Recompute the digest: a stored report only verifies if its content still matches its code.
+  const verified = report.verificationCode === computeVerificationCode(report);
   res.json({
-    verified: true,
+    verified,
+    ...(verified ? {} : { message: 'Verification code does not match the report content.' }),
     reportId: report.id,
     runId: report.runId,
     timestamp: report.timestamp,

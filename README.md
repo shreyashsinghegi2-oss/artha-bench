@@ -52,7 +52,7 @@ The framework also applies hard caps for serious failures such as calculation mi
 - **Provider verification and diagnostics** before showing live AI status
 - **Regulatory evidence research** across selected finance/regulatory domains
 - **Batch benchmark runner** with ECE, Brier score and deterministic pass rate computed from observed results (`n/a` when a run has no deterministically checkable scenario)
-- **Traceable report verification** using SHA-256 verification codes
+- **Tamper-evident reports**: each verification code is a truncated SHA-256 digest of the report content, rechecked by the verify endpoint
 
 ---
 
@@ -137,7 +137,7 @@ Main HTTP endpoints (all under `/api`):
 | `POST /providers/groq/verify` | Real verification call to Groq |
 | `POST /evaluate-answer` | Score one answer across the seven dimensions |
 | `POST /batches`, `GET /batches/:id` | Run and read a batch benchmark |
-| `POST /reports`, `GET /reports/:id/verify` | Store a report and check its SHA-256 verification code |
+| `POST /reports`, `GET /reports/:id/verify` | Store a report and recheck its SHA-256 verification code against its content |
 | `POST /tutor/chat` | Financial Tutor (English, Hindi, Hinglish) |
 
 See [docs/WIKI.md](docs/WIKI.md) for the architecture and [METHODOLOGY.md](METHODOLOGY.md) for the scoring rules.
@@ -171,6 +171,7 @@ No model benchmark results are published yet. Batch runs need a valid `GROQ_API_
 - The deterministic engine only checks scenarios it has formulas for. Other answers are reviewed by the models alone and the batch runner reports the deterministic pass rate as `n/a` when nothing could be checked.
 - Localization rules target Indian personal finance. Other jurisdictions are not covered.
 - Reports and batch jobs are held in server memory and are lost on restart.
+- A report verification code detects edits to a report. It is not a digital signature: anyone can compute a code for content they wrote, so it does not prove that Artha Bench produced it.
 - This is a research prototype, not certified financial, legal or tax advice.
 
 ---

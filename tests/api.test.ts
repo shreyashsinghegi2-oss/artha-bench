@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
+import { computeVerificationCode } from '../server/reportDigest';
 
 // These tests exercise the real Express app over HTTP without any provider key,
 // so they never reach Groq or the network. Env must be set before server.ts loads.
@@ -81,9 +82,9 @@ describe('reports store', () => {
     timestamp: '2026-01-01T00:00:00.000Z',
     overallScore: 88,
     reliabilityLevel: 'High',
-    verificationCode: 'abc123',
     providerMetadata: { primaryModel: 'model-a', secondaryModel: 'model-b' },
   };
+  const signed = { ...report, verificationCode: computeVerificationCode(report) };
 
   it('rejects a report without an id', async () => {
     const { status } = await postJson('/api/reports', { overallScore: 50 });
@@ -91,7 +92,7 @@ describe('reports store', () => {
   });
 
   it('saves, reads, verifies and deletes a report', async () => {
-    const saved = await postJson('/api/reports', report);
+    const saved = await postJson('/api/reports', signed);
     assert.equal(saved.status, 200);
     assert.deepEqual(saved.body, { status: 'saved', id: 'rep-test-1' });
 
@@ -102,7 +103,7 @@ describe('reports store', () => {
     const verified = await call('/api/reports/rep-test-1/verify');
     assert.equal(verified.status, 200);
     assert.equal(verified.body.verified, true);
-    assert.equal(verified.body.verificationCode, 'abc123');
+    assert.equal(verified.body.verificationCode, signed.verificationCode);
     assert.equal(verified.body.primaryModel, 'model-a');
 
     const removed = await call('/api/reports/rep-test-1', { method: 'DELETE' });
@@ -117,8 +118,17 @@ describe('reports store', () => {
     assert.equal(verify.body.verified, false);
   });
 
+  it('does not verify a report whose content was edited after the code was issued', async () => {
+    await postJson('/api/reports', { ...signed, id: 'rep-edited', overallScore: 99 });
+    const verified = await call('/api/reports/rep-edited/verify');
+    assert.equal(verified.status, 200);
+    assert.equal(verified.body.verified, false);
+    assert.match(verified.body.message, /does not match/);
+  });
+
   it('verifies a stored report that has no providerMetadata without crashing', async () => {
-    await postJson('/api/reports', { id: 'rep-no-meta', overallScore: 40 });
+    const bare = { id: 'rep-no-meta', overallScore: 40 };
+    await postJson('/api/reports', { ...bare, verificationCode: computeVerificationCode(bare) });
     const verified = await call('/api/reports/rep-no-meta/verify');
     assert.equal(verified.status, 200);
     assert.equal(verified.body.verified, true);

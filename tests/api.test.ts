@@ -158,6 +158,29 @@ describe('batches', () => {
     assert.equal(read.body.id, id);
   });
 
+  it('answers 400 to a malformed body and keeps serving requests', async () => {
+    const malformed: unknown[] = [
+      { scenarioIds: 5 },
+      { scenarioIds: 'scen-003' },
+      { scenarioIds: [3] },
+      { concurrency: 'fast' },
+      { retryCount: {} },
+      ['scen-003'],
+    ];
+    for (const payload of malformed) {
+      const { status, body } = await postJson('/api/batches', payload);
+      assert.equal(status, 400, JSON.stringify(payload));
+      assert.match(body.error, /invalid batch request/i);
+    }
+    assert.equal((await call('/api/health')).status, 200);
+  });
+
+  it('answers 400 when no scenario matches instead of running an empty batch', async () => {
+    const { status, body } = await postJson('/api/batches', { scenarioIds: ['scen-does-not-exist'] });
+    assert.equal(status, 400);
+    assert.match(body.error, /no scenario matches/i);
+  });
+
   it('returns 404 for an unknown batch on read and cancel', async () => {
     assert.equal((await call('/api/batches/nope')).status, 404);
     assert.equal((await postJson('/api/batches/nope/cancel', {})).status, 404);

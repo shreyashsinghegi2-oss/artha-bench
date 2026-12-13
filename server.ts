@@ -7,6 +7,7 @@ import { AnswerGenerator } from './server/answerGenerator.js';
 import { EvidenceService } from './server/evidenceService.js';
 import { containsSecretValue, TutorService } from './server/tutorService.js';
 import { tutorChatInputSchema } from './src/schemas/tutorSchema.js';
+import { batchRequestSchema } from './src/schemas/batchSchema.js';
 import { BatchJob, ComprehensiveEvaluationReport } from './src/types.js';
 import { BENCHMARK_SCENARIOS } from './src/data/scenarios.js';
 import { computeBatchMetrics } from './src/engine/batchMetrics.js';
@@ -308,10 +309,23 @@ app.delete('/api/reports/:id', (req: Request, res: Response) => {
 
 // 7. Batch Control Center Routes
 app.post('/api/batches', async (req: Request, res: Response) => {
-  const { scenarioIds, concurrency = 2, retryCount = 1 } = req.body;
+  // Validate first: Express 4 does not catch a rejected async handler, so a bad body
+  // that throws here would stop the whole process.
+  const parsed = batchRequestSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({
+      error: 'Invalid batch request: scenarioIds must be an array of strings, concurrency and retryCount must be numbers.',
+    });
+    return;
+  }
+  const { scenarioIds, concurrency, retryCount } = parsed.data;
   const targetScenarios = BENCHMARK_SCENARIOS.filter(
     (s) => !scenarioIds || scenarioIds.length === 0 || scenarioIds.includes(s.id)
   );
+  if (targetScenarios.length === 0) {
+    res.status(400).json({ error: 'No scenario matches the requested scenarioIds.' });
+    return;
+  }
 
   const jobId = 'batch-' + Date.now();
   const batchJob: BatchJob = {

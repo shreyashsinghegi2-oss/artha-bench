@@ -439,13 +439,14 @@ export class FinanceMathEngine {
     if (qLower.includes('emi') || qLower.includes('loan payment') || qLower.includes('mortgage')) {
       const pMatch = question.match(/(?:loan|borrowed|amount|of)\s*(?:[\$₹£€]\s*)?([0-9,]+(?:\.[0-9]+)?)/i);
       const rMatch = question.match(/([0-9]+(?:\.[0-9]+)?)\s*%/);
-      const tMatch = question.match(/([0-9]+(?:\.[0-9]+)?)\s*(?:years|yrs|months)/i);
+      const tMatch = question.match(/([0-9]+(?:\.[0-9]+)?)\s*(years|yrs|months)/i);
 
       if (pMatch && rMatch && tMatch) {
         const P = parseFloat(pMatch[1].replace(/,/g, ''));
         const r = parseFloat(rMatch[1]) / 100;
-        let tMonths = parseFloat(tMatch[1]);
-        if (question.toLowerCase().includes('year')) tMonths *= 12;
+        // Convert using the unit written next to the number, not any "year" elsewhere in the question.
+        const isMonths = tMatch[2].toLowerCase() === 'months';
+        const tMonths = parseFloat(tMatch[1]) * (isMonths ? 1 : 12);
 
         const calculatedEMI = this.calculateLoanEMI(P, r, tMonths, 12);
         const check = this.verifyMatch(calculatedEMI, answerText, {

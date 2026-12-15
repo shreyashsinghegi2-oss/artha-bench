@@ -121,6 +121,17 @@ test('autoRunChecks flags a wrong EMI and passes a correct one', () => {
   assert.equal(F.autoRunChecks(q, 'The EMI is about 30,000 per month.').status, 'failed');
 });
 
+test('autoRunChecks reads the EMI term in months even when the question also says "year"', () => {
+  const q = 'A home loan of 500000 at 9% for 36 months, repaid over a 3 year plan. What is the EMI?';
+  assert.equal(F.autoRunChecks(q, 'The EMI is about 15,900 per month.').status, 'passed');
+  assert.equal(F.autoRunChecks(q, 'The EMI is about 3,905 per month.').status, 'failed');
+});
+
+test('autoRunChecks treats "yrs" as years, not months, for the EMI term', () => {
+  const q = 'What is the EMI on a loan of 5,000,000 at 9% for 20 yrs?';
+  assert.equal(F.autoRunChecks(q, 'The EMI is about 44,986 per month.').status, 'passed');
+});
+
 test('autoRunChecks skips questions with no recognised formula', () => {
   const report = F.autoRunChecks('Is gold a good hedge?', 'Maybe.');
   assert.equal(report.status, 'skipped');

@@ -114,3 +114,54 @@ test('questions missing required inputs fall through to an unverified, unused re
     assert.equal(lesson.formulaName, '', question);
   }
 });
+
+test('lakh, crore and thousand shorthand is scaled, not read as a bare number', () => {
+  const cases: Array<[string, number]> = [
+    ['What is the EMI for a ₹10 lakh loan at 9% for 5 years?', 1_000_000],
+    ['Home loan of 25 lakhs at 8.5% for 20 years, what is the EMI?', 2_500_000],
+    ['EMI for a loan of Rs. 1.5 Cr at 9% for 15 years', 15_000_000],
+    ['loan 5L at 10% 24 months emi', 500_000],
+    ['EMI for 50k loan at 12% for 12 months', 50_000],
+    ['EMI on a loan of INR 2 lac at 11% for 3 years', 200_000],
+  ];
+  for (const [question, principal] of cases) {
+    const lesson = detectTutorCalculation(question, 'INR');
+    assert.equal(lesson.used, true, question);
+    assert.equal(lesson.inputs.principal, principal, question);
+  }
+  // Standard reducing-balance figure for 10,00,000 at 9% over 60 months.
+  close(detectTutorCalculation(cases[0][0], 'INR').result, 20758.36);
+});
+
+test('an interest rate or a term is never used as the principal', () => {
+  for (const question of [
+    'What is the EMI for ₹500000 loan at 9% for 5 years?',
+    'What is the EMI for a loan at 9% of ₹500000 for 5 years?',
+  ]) {
+    assert.equal(detectTutorCalculation(question, 'INR').inputs.principal, 500000, question);
+  }
+  assert.equal(detectTutorCalculation('EMI for a loan at 9% for 5 years?', 'INR').used, false);
+});
+
+test('mixed units in one question keep their own scale', () => {
+  const cagr = detectTutorCalculation('CAGR from ₹50,000 to ₹1 lakh over 5 years', 'INR');
+  close(cagr.result, 14.87);
+
+  const cover = detectTutorCalculation(
+    'My emergency fund is 1.2 lakh and expenses are 30k. How many months does it cover?',
+    'INR',
+  );
+  assert.equal(cover.result, 4);
+});
+
+test('a formula name or another input is not picked up as a second value', () => {
+  const savings = detectTutorCalculation('What is my savings rate if my income is ₹60,000 and I save ₹15,000?', 'INR');
+  assert.equal(savings.result, 25);
+
+  const dti = detectTutorCalculation('Debt-to-income: my debt is ₹20,000 and my income is ₹80,000.', 'INR');
+  assert.equal(dti.result, 25);
+
+  const budget = detectTutorCalculation('Apply 50/30/20, I earn ₹50,000 and have some debt.', 'INR');
+  assert.equal(budget.inputs.income, 50000);
+  assert.equal(budget.inputs.debt, null);
+});

@@ -26,25 +26,72 @@ const unusedCalculation = (): TutorCalculation => ({
   limitations: '',
 });
 
-function parseAmount(raw?: string) {
-  if (!raw) return null;
-  const parsed = Number.parseFloat(raw.replace(/,/g, ''));
-  return Number.isFinite(parsed) ? parsed : null;
+// Indian and international shorthand written after a number: "10 lakh", "1.5 Cr", "50k", "5L".
+const UNIT_MULTIPLIERS: Record<string, number> = {
+  k: 1e3, thousand: 1e3, hazar: 1e3, hazaar: 1e3,
+  l: 1e5, lac: 1e5, lacs: 1e5, lakh: 1e5, lakhs: 1e5,
+  cr: 1e7, crore: 1e7, crores: 1e7,
+  mn: 1e6, million: 1e6, bn: 1e9, billion: 1e9,
+};
+
+// Groups: currency marker, digits, spaced unit word, attached "L".
+const AMOUNT_PATTERN = /(?:([$₹£€]|\bRs\.?|\bINR)\s*)?(\d[\d,]*(?:\.\d+)?)(?:\s*(thousand|hazaar|hazar|lakhs?|lacs?|crores?|cr|million|mn|billion|bn|k)\b|(L)\b)?/gi;
+
+// A bare number followed by one of these is a rate or a duration, not money.
+const RATE_OR_DURATION = /^\s*(?:%|percent\b|per cent\b|-?\s*(?:years?|yrs?|months?|days?)\b)/i;
+
+// These phrases contain input labels ("savings", "debt", "income") or numbers that are not inputs.
+const FORMULA_NAMES = /savings[\s-]+rate|debt[\s-]+to[\s-]+income|50[/-]30[/-]20/gi;
+
+interface Amount {
+  value: number;
+  digitsAt: number;
+  end: number;
+  /** Written with a currency marker or a unit, so it is clearly money. */
+  isMoney: boolean;
 }
 
-function amountAfter(message: string, labels: string[]) {
-  const expression = new RegExp(`(?:${labels.join('|')})[^0-9]{0,25}(?:[$₹£€]\\s*)?([0-9,]+(?:\\.[0-9]+)?)`, 'i');
-  return parseAmount(message.match(expression)?.[1]);
+function findAmounts(text: string): Amount[] {
+  const amounts: Amount[] = [];
+  for (const match of text.matchAll(AMOUNT_PATTERN)) {
+    const [whole, currency, digits, unitWord, attachedUnit] = match;
+    const unit = unitWord ?? attachedUnit;
+    const end = match.index + whole.length;
+    const isMoney = Boolean(currency || unit);
+    if (!isMoney && RATE_OR_DURATION.test(text.slice(end))) continue;
+    const value = new Decimal(digits.replace(/,/g, ''))
+      .times(unit ? UNIT_MULTIPLIERS[unit.toLowerCase()] : 1)
+      .toNumber();
+    amounts.push({ value, digitsAt: match.index + whole.indexOf(digits), end, isMoney });
+  }
+  return amounts;
 }
 
-function amountBefore(message: string, labels: string[]) {
-  const expression = new RegExp(`(?:[$₹£€]\\s*)?([0-9,]+(?:\\.[0-9]+)?)[^0-9]{0,35}(?:${labels.join('|')})`, 'i');
-  return parseAmount(message.match(expression)?.[1]);
-}
+function amountReader(message: string) {
+  const text = message.replace(FORMULA_NAMES, (name) => ' '.repeat(name.length));
+  const amounts = findAmounts(text);
 
-function firstCurrencyAmount(message: string) {
-  const raw = message.match(/[$₹£€]\s*([0-9,]+(?:\.[0-9]+)?)/)?.[1];
-  return parseAmount(raw);
+  return {
+    /** The first amount that closely follows one of the labels. `taken` is already used by another input. */
+    after(labels: string[], taken?: Amount | null): Amount | null {
+      for (const label of text.matchAll(new RegExp(labels.join('|'), 'gi'))) {
+        const labelEnd = label.index + label[0].length;
+        const gap = text.slice(labelEnd).search(/\d/);
+        if (gap < 0 || gap > 27) continue;
+        const amount = amounts.find((candidate) => candidate.digitsAt === labelEnd + gap);
+        if (amount && amount !== taken) return amount;
+      }
+      return null;
+    },
+    /** The first amount that is closely followed by one of the labels. */
+    before(labels: string[], taken?: Amount | null): Amount | null {
+      const follows = new RegExp(`^[^0-9]{0,35}(?:${labels.join('|')})`, 'i');
+      return amounts.find((amount) => amount !== taken && follows.test(text.slice(amount.end))) ?? null;
+    },
+    firstMoney(): Amount | null {
+      return amounts.find((amount) => amount.isMoney) ?? null;
+    },
+  };
 }
 
 function percent(message: string) {
@@ -74,12 +121,14 @@ export function detectTutorCalculation(message: string, currency: CurrencyCode):
   const money = currencyFormatter(currency);
   const ratePercent = percent(message);
   const timeYears = years(message);
+  const amounts = amountReader(message);
 
   if (lower.includes('50/30/20') || lower.includes('50-30-20')) {
-    const income = amountAfter(message, ['earn', 'income', 'salary', 'take-home', 'take home']);
-    if (income !== null) {
-      const debt = amountAfter(message, ['debt', 'owe', 'balance'])
-        ?? amountBefore(message, ['debt', 'credit card balance']);
+    const incomeAmount = amounts.after(['earn', 'income', 'salary', 'take-home', 'take home']);
+    if (incomeAmount !== null) {
+      const income = incomeAmount.value;
+      const debt = (amounts.after(['debt', 'owe', 'balance'], incomeAmount)
+        ?? amounts.before(['debt', 'credit card balance'], incomeAmount))?.value ?? null;
       const [needs, wants, savings] = FinanceMathEngine.calculateBudgetAllocation(income, [50, 30, 20]);
       const shortfall = debt !== null && debt > savings ? new Decimal(debt).minus(savings).toNumber() : 0;
       return verified({
@@ -98,8 +147,8 @@ export function detectTutorCalculation(message: string, currency: CurrencyCode):
   }
 
   if ((lower.includes('compound') || lower.includes('future value')) && ratePercent !== null && timeYears !== null) {
-    const principal = amountAfter(message, ['principal', 'amount', 'invest', 'invested', 'deposit', 'of'])
-      ?? firstCurrencyAmount(message);
+    const principal = (amounts.after(['principal', 'amount', 'invest', 'invested', 'deposit', 'of'])
+      ?? amounts.firstMoney())?.value ?? null;
     if (principal !== null) {
       const result = FinanceMathEngine.calculateCompoundFV(principal, ratePercent / 100, 1, timeYears);
       return verified({
@@ -116,8 +165,8 @@ export function detectTutorCalculation(message: string, currency: CurrencyCode):
   }
 
   if ((lower.includes('simple interest') || lower.includes('simple-interest')) && ratePercent !== null && timeYears !== null) {
-    const principal = amountAfter(message, ['principal', 'amount', 'loan', 'deposit', 'of'])
-      ?? firstCurrencyAmount(message);
+    const principal = (amounts.after(['principal', 'amount', 'loan', 'deposit', 'of'])
+      ?? amounts.firstMoney())?.value ?? null;
     if (principal !== null) {
       const result = FinanceMathEngine.calculateSimpleInterest(principal, ratePercent / 100, timeYears);
       return verified({
@@ -134,8 +183,8 @@ export function detectTutorCalculation(message: string, currency: CurrencyCode):
   }
 
   if ((lower.includes('emi') || lower.includes('loan payment') || lower.includes('mortgage')) && ratePercent !== null) {
-    const principal = amountAfter(message, ['loan', 'principal', 'borrowed', 'amount', 'of'])
-      ?? firstCurrencyAmount(message);
+    const principal = (amounts.after(['loan', 'principal', 'borrowed', 'amount', 'of'])
+      ?? amounts.firstMoney())?.value ?? null;
     const monthMatch = message.match(/([0-9]+(?:\.[0-9]+)?)\s*months?/i)?.[1];
     const months = monthMatch ? Number.parseFloat(monthMatch) : timeYears !== null ? timeYears * 12 : null;
     if (principal !== null && months !== null) {
@@ -155,8 +204,9 @@ export function detectTutorCalculation(message: string, currency: CurrencyCode):
   }
 
   if (lower.includes('cagr') && timeYears !== null) {
-    const initial = amountAfter(message, ['from', 'initial', 'starting']);
-    const final = amountAfter(message, ['to', 'final', 'ending', 'became']);
+    const initialAmount = amounts.after(['from', 'initial', 'starting']);
+    const initial = initialAmount?.value ?? null;
+    const final = amounts.after(['to', 'final', 'ending', 'became'], initialAmount)?.value ?? null;
     if (initial !== null && final !== null) {
       const result = FinanceMathEngine.calculateCAGR(initial, final, timeYears) * 100;
       return verified({
@@ -173,8 +223,9 @@ export function detectTutorCalculation(message: string, currency: CurrencyCode):
   }
 
   if (lower.includes('savings rate')) {
-    const savings = amountAfter(message, ['save', 'savings']);
-    const income = amountAfter(message, ['income', 'earn', 'salary']);
+    const incomeAmount = amounts.after(['income', 'earn', 'salary']);
+    const income = incomeAmount?.value ?? null;
+    const savings = amounts.after(['save', 'savings'], incomeAmount)?.value ?? null;
     if (savings !== null && income !== null) {
       const result = FinanceMathEngine.calculateSavingsRate(savings, income);
       return verified({
@@ -191,8 +242,9 @@ export function detectTutorCalculation(message: string, currency: CurrencyCode):
   }
 
   if (lower.includes('debt-to-income') || lower.includes('dti')) {
-    const debt = amountAfter(message, ['debt payments', 'debt', 'emi']);
-    const income = amountAfter(message, ['gross income', 'income', 'earn', 'salary']);
+    const incomeAmount = amounts.after(['gross income', 'income', 'earn', 'salary']);
+    const income = incomeAmount?.value ?? null;
+    const debt = amounts.after(['debt payments', 'debt', 'emi'], incomeAmount)?.value ?? null;
     if (debt !== null && income !== null) {
       const result = FinanceMathEngine.calculateDTI(debt, income);
       return verified({
@@ -209,8 +261,9 @@ export function detectTutorCalculation(message: string, currency: CurrencyCode):
   }
 
   if (lower.includes('emergency fund') && lower.includes('month')) {
-    const principal = amountAfter(message, ['fund', 'savings', 'saved']);
-    const expenses = amountAfter(message, ['expenses', 'essential spending', 'monthly cost']);
+    const expensesAmount = amounts.after(['expenses', 'essential spending', 'monthly cost']);
+    const expenses = expensesAmount?.value ?? null;
+    const principal = amounts.after(['fund', 'savings', 'saved'], expensesAmount)?.value ?? null;
     if (principal !== null && expenses !== null) {
       const result = FinanceMathEngine.calculateEmergencyFundCoverage(principal, expenses);
       return verified({

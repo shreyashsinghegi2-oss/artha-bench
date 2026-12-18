@@ -165,3 +165,27 @@ test('a formula name or another input is not picked up as a second value', () =>
   assert.equal(budget.inputs.income, 50000);
   assert.equal(budget.inputs.debt, null);
 });
+
+test('a zero denominator is left to the tutor instead of throwing or printing infinity', () => {
+  // Each of these used to throw (surfacing as an HTTP 500) or return "₹∞ per month".
+  for (const question of [
+    'What is my savings rate if my income is ₹0 and I save ₹5,000?',
+    'Debt-to-income: my debt is ₹20,000 and my income is ₹0.',
+    'CAGR from ₹0 to ₹5,000 over 5 years',
+    'CAGR from ₹1,000 to ₹2,000 over 0 years',
+    'My emergency fund is ₹60,000 and expenses are ₹0. How many months does it cover?',
+    'What is the EMI on a loan of ₹10,00,000 at 9% for 0 years?',
+    'What is the EMI on a loan of ₹10,00,000 at 9% for 0 months?',
+  ]) {
+    const lesson = detectTutorCalculation(question, 'INR');
+    assert.equal(lesson.used, false, question);
+    assert.equal(lesson.verified, false, question);
+    assert.equal(lesson.result, null, question);
+  }
+});
+
+test('a zero interest rate loan still gets a verified EMI', () => {
+  const lesson = detectTutorCalculation('What is the EMI on a loan of ₹6,00,000 at 0% for 5 years?', 'INR');
+  assert.equal(lesson.used, true);
+  assert.equal(lesson.result, 10000);
+});

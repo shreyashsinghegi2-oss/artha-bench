@@ -187,7 +187,7 @@ export function detectTutorCalculation(message: string, currency: CurrencyCode):
       ?? amounts.firstMoney())?.value ?? null;
     const monthMatch = message.match(/([0-9]+(?:\.[0-9]+)?)\s*months?/i)?.[1];
     const months = monthMatch ? Number.parseFloat(monthMatch) : timeYears !== null ? timeYears * 12 : null;
-    if (principal !== null && months !== null) {
+    if (principal !== null && months !== null && months > 0) {
       const result = FinanceMathEngine.calculateLoanEMI(principal, ratePercent / 100, months, 12);
       const monthlyRate = ratePercent / 1200;
       return verified({
@@ -203,11 +203,12 @@ export function detectTutorCalculation(message: string, currency: CurrencyCode):
     }
   }
 
-  if (lower.includes('cagr') && timeYears !== null) {
+  if (lower.includes('cagr') && timeYears !== null && timeYears > 0) {
     const initialAmount = amounts.after(['from', 'initial', 'starting']);
     const initial = initialAmount?.value ?? null;
     const final = amounts.after(['to', 'final', 'ending', 'became'], initialAmount)?.value ?? null;
-    if (initial !== null && final !== null) {
+    // The engine rejects zero values (a growth rate from or to nothing is undefined), so leave those to the tutor.
+    if (initial !== null && final !== null && initial > 0 && final > 0) {
       const result = FinanceMathEngine.calculateCAGR(initial, final, timeYears) * 100;
       return verified({
         formulaName: 'Compound Annual Growth Rate (CAGR)',
@@ -226,7 +227,7 @@ export function detectTutorCalculation(message: string, currency: CurrencyCode):
     const incomeAmount = amounts.after(['income', 'earn', 'salary']);
     const income = incomeAmount?.value ?? null;
     const savings = amounts.after(['save', 'savings'], incomeAmount)?.value ?? null;
-    if (savings !== null && income !== null) {
+    if (savings !== null && income !== null && income > 0) {
       const result = FinanceMathEngine.calculateSavingsRate(savings, income);
       return verified({
         formulaName: 'Savings Rate',
@@ -245,7 +246,7 @@ export function detectTutorCalculation(message: string, currency: CurrencyCode):
     const incomeAmount = amounts.after(['gross income', 'income', 'earn', 'salary']);
     const income = incomeAmount?.value ?? null;
     const debt = amounts.after(['debt payments', 'debt', 'emi'], incomeAmount)?.value ?? null;
-    if (debt !== null && income !== null) {
+    if (debt !== null && income !== null && income > 0) {
       const result = FinanceMathEngine.calculateDTI(debt, income);
       return verified({
         formulaName: 'Debt-to-Income Ratio',
@@ -264,7 +265,7 @@ export function detectTutorCalculation(message: string, currency: CurrencyCode):
     const expensesAmount = amounts.after(['expenses', 'essential spending', 'monthly cost']);
     const expenses = expensesAmount?.value ?? null;
     const principal = amounts.after(['fund', 'savings', 'saved'], expensesAmount)?.value ?? null;
-    if (principal !== null && expenses !== null) {
+    if (principal !== null && expenses !== null && expenses > 0) {
       const result = FinanceMathEngine.calculateEmergencyFundCoverage(principal, expenses);
       return verified({
         formulaName: 'Emergency-fund Coverage',

@@ -74,6 +74,8 @@ Return JSON with:
     let parsed: any = {};
     try {
       parsed = JSON.parse(text);
+      // Valid JSON that is not an object (null, a number, a string, an array) is treated like unparseable text.
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object');
     } catch (e) {
       parsed = {
         summary: text,

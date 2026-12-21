@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js';
 import { FinanceMathEngine } from '../src/engine/financeMath.js';
+import { UNIT_SUFFIX, unitMultiplier } from '../src/engine/amounts.js';
 import { CurrencyCode, TutorCalculation, TutorCalculationInputs } from '../src/types.js';
 
 const emptyInputs = (): TutorCalculationInputs => ({
@@ -26,16 +27,11 @@ const unusedCalculation = (): TutorCalculation => ({
   limitations: '',
 });
 
-// Indian and international shorthand written after a number: "10 lakh", "1.5 Cr", "50k", "5L".
-const UNIT_MULTIPLIERS: Record<string, number> = {
-  k: 1e3, thousand: 1e3, hazar: 1e3, hazaar: 1e3,
-  l: 1e5, lac: 1e5, lacs: 1e5, lakh: 1e5, lakhs: 1e5,
-  cr: 1e7, crore: 1e7, crores: 1e7,
-  mn: 1e6, million: 1e6, bn: 1e9, billion: 1e9,
-};
-
-// Groups: currency marker, digits, spaced unit word, attached "L".
-const AMOUNT_PATTERN = /(?:([$₹£€]|\bRs\.?|\bINR)\s*)?(\d[\d,]*(?:\.\d+)?)(?:\s*(thousand|hazaar|hazar|lakhs?|lacs?|crores?|cr|million|mn|billion|bn|k)\b|(L)\b)?/gi;
+// Groups: currency marker, digits, then the two unit groups of UNIT_SUFFIX.
+const AMOUNT_PATTERN = new RegExp(
+  String.raw`(?:([$₹£€]|\bRs\.?|\bINR)\s*)?(\d[\d,]*(?:\.\d+)?)` + UNIT_SUFFIX,
+  'gi'
+);
 
 // A bare number followed by one of these is a rate or a duration, not money.
 const RATE_OR_DURATION = /^\s*(?:%|percent\b|per cent\b|-?\s*(?:years?|yrs?|months?|days?)\b)/i;
@@ -60,7 +56,7 @@ function findAmounts(text: string): Amount[] {
     const isMoney = Boolean(currency || unit);
     if (!isMoney && RATE_OR_DURATION.test(text.slice(end))) continue;
     const value = new Decimal(digits.replace(/,/g, ''))
-      .times(unit ? UNIT_MULTIPLIERS[unit.toLowerCase()] : 1)
+      .times(unitMultiplier(unit))
       .toNumber();
     amounts.push({ value, digitsAt: match.index + whole.indexOf(digits), end, isMoney });
   }

@@ -137,3 +137,31 @@ test('autoRunChecks skips questions with no recognised formula', () => {
   assert.equal(report.status, 'skipped');
   assert.equal(report.checksPerformed.length, 0);
 });
+
+test('numeric extraction scales lakh, crore and k shorthand to the full figure', () => {
+  const values = (t: string) => F.extractNumericalCandidates(t).map((c) => c.value);
+  assert.deepEqual(values('₹4.34 lakh, 1.5 Cr, ₹43.4k, 5L and $2 million.'), [434000, 15000000, 43400, 500000, 2000000]);
+  // Words that only start like a unit are left alone.
+  assert.deepEqual(values('Drive 5 km, then wait 3 months at 8% in a 401(k).'), [5, 3, 8, 401]);
+});
+
+test('autoRunChecks reads lakh and k amounts in the question and the answer', () => {
+  const status = (q: string, a: string) => F.autoRunChecks(q, a).status;
+
+  const emi = 'What is the EMI on a home loan of ₹50 lakh at 8.5% for 20 years?';
+  assert.equal(status(emi, 'The EMI is ₹43,391 per month.'), 'passed');
+  assert.equal(status(emi, 'The EMI is about ₹43.4k per month.'), 'passed');
+  assert.equal(status(emi, 'The EMI is ₹4.34 lakh per month.'), 'failed');
+
+  const fv = 'What is the future value of an amount of ₹1 lakh at 8% compound interest for 5 years?';
+  assert.equal(status(fv, 'You get ₹1,46,933.'), 'passed');
+  assert.equal(status(fv, 'You get ₹1.47 lakh.'), 'passed');
+
+  const budget = 'I earn ₹1.5 lakh per month. Split it with 50/30/20.';
+  assert.equal(status(budget, 'Needs ₹75,000, wants ₹45k, savings ₹30k.'), 'passed');
+  assert.equal(status(budget, 'Needs ₹75, wants ₹45, savings ₹30.'), 'failed');
+
+  const fund = 'My expenses are ₹50k a month and I have ₹3 lakh in savings. How big is my emergency fund?';
+  assert.equal(status(fund, 'It covers 6 months.'), 'passed');
+  assert.equal(status(fund, 'It covers 9 months.'), 'failed');
+});

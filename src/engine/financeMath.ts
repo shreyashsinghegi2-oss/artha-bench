@@ -1,7 +1,20 @@
 import Decimal from 'decimal.js';
 import { DeterministicCheckResult, DeterministicEngineReport } from '../types.js';
+import { UNIT_SUFFIX, unitMultiplier } from './amounts.js';
 
 Decimal.set({ precision: 20, rounding: Decimal.ROUND_HALF_UP });
+
+/** Regex source for an amount inside a question, with its optional unit ("50 lakh", "3,00,000", "50k"). */
+const AMOUNT = String.raw`([0-9][0-9,]*(?:\.[0-9]+)?${UNIT_SUFFIX.replace(/\((?!\?)/g, '(?:')})`;
+
+/** Value of a string captured by AMOUNT. */
+function parseAmount(captured: string): number {
+  const [, digits, unitWord, attachedUnit] = captured.match(new RegExp(`^([0-9,.]+)${UNIT_SUFFIX}`, 'i'))!;
+  return new Decimal(digits.replace(/,/g, '')).times(unitMultiplier(unitWord ?? attachedUnit)).toNumber();
+}
+
+/** Builds a case-insensitive question pattern; `<amount>` marks where the amount is captured. */
+const amountPattern = (source: string) => new RegExp(source.replace('<amount>', () => AMOUNT), 'i');
 
 export class FinanceMathEngine {
   /**
@@ -302,14 +315,20 @@ export class FinanceMathEngine {
    */
   static extractNumericalCandidates(text: string): { value: number; raw: string; index: number }[] {
     const candidates: { value: number; raw: string; index: number }[] = [];
-    // Matches numbers like $12,345.67, ₹2,40,000 (Indian lakh grouping), 12.35%, 1,234.5, 500000, 14693.28.
+    // Matches numbers like $12,345.67, ₹2,40,000 (Indian lakh grouping), 12.35%, 1,234.5, 500000, 14693.28,
+    // and scales shorthand such as ₹4.34 lakh, 1.5 Cr or 50k to the full figure.
     // Grouped forms must contain at least one separator, otherwise plain digit runs would be split after 3 digits.
-    const regex = /(?:[\$₹£€]\s*)?([0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?|[0-9]{1,2}(?:,[0-9]{2})+,[0-9]{3}(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?)\s*(?:%|months|years|INR|USD|GBP|EUR)?/gi;
+    const regex = new RegExp(
+      String.raw`(?:[\$₹£€]\s*)?([0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?|[0-9]{1,2}(?:,[0-9]{2})+,[0-9]{3}(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?)` +
+        UNIT_SUFFIX +
+        String.raw`\s*(?:%|months|years|INR|USD|GBP|EUR)?`,
+      'gi'
+    );
     let match: RegExpExecArray | null;
 
     while ((match = regex.exec(text)) !== null) {
       const rawNum = match[1].replace(/,/g, '');
-      const parsed = parseFloat(rawNum);
+      const parsed = new Decimal(rawNum).times(unitMultiplier(match[2] ?? match[3])).toNumber();
       if (!isNaN(parsed) && isFinite(parsed)) {
         candidates.push({
           value: parsed,
@@ -393,9 +412,9 @@ export class FinanceMathEngine {
 
     // Check 50/30/20 budgeting allocation, including Indian-number formatting.
     if (qLower.includes('50/30/20') || qLower.includes('50-30-20')) {
-      const incomeMatch = question.match(/(?:earn|income|salary|take-home|take home)[^0-9]{0,20}(?:[\$₹£€]\s*)?([0-9,]+(?:\.[0-9]+)?)/i);
+      const incomeMatch = question.match(amountPattern(String.raw`(?:earn|income|salary|take-home|take home)[^0-9]{0,20}(?:[\$₹£€]\s*)?<amount>`));
       if (incomeMatch) {
-        const income = parseFloat(incomeMatch[1].replace(/,/g, ''));
+        const income = parseAmount(incomeMatch[1]);
         const [needs, wants, savings] = this.calculateBudgetAllocation(income, [50, 30, 20]);
         checks.push(
           this.verifyMatch(needs, answerText, { formulaName: '50/30/20 Needs Allocation', absoluteTolerance: 1 }),
@@ -403,10 +422,10 @@ export class FinanceMathEngine {
           this.verifyMatch(savings, answerText, { formulaName: '50/30/20 Savings Allocation', absoluteTolerance: 1 })
         );
 
-        const debtMatch = question.match(/(?:debt|owe|balance)[^0-9]{0,20}(?:[\$₹£€]\s*)?([0-9,]+(?:\.[0-9]+)?)/i)
-          || question.match(/(?:[\$₹£€]\s*)?([0-9,]+(?:\.[0-9]+)?)[^0-9]{0,35}(?:debt|credit card balance)/i);
+        const debtMatch = question.match(amountPattern(String.raw`(?:debt|owe|balance)[^0-9]{0,20}(?:[\$₹£€]\s*)?<amount>`))
+          || question.match(amountPattern(String.raw`(?:[\$₹£€]\s*)?<amount>[^0-9]{0,35}(?:debt|credit card balance)`));
         if (debtMatch) {
-          const debt = parseFloat(debtMatch[1].replace(/,/g, ''));
+          const debt = parseAmount(debtMatch[1]);
           if (debt > savings) {
             notes.push(`The stated debt exceeds one month's 20% allocation by ${new Decimal(debt).minus(savings).toFixed(2)}.`);
           }
@@ -416,12 +435,12 @@ export class FinanceMathEngine {
 
     // Check Compound Interest / FV
     if (qLower.includes('compound') || qLower.includes('future value') || qLower.includes('fv')) {
-      const pMatch = question.match(/(?:principal|amount|invests?|invested|deposit|of)\s*(?:[\$₹£€]\s*)?([0-9,]+(?:\.[0-9]+)?)/i);
+      const pMatch = question.match(amountPattern(String.raw`(?:principal|amount|invests?|invested|deposit|of)\s*(?:[\$₹£€]\s*)?<amount>`));
       const rMatch = question.match(/([0-9]+(?:\.[0-9]+)?)\s*%/);
       const tMatch = question.match(/([0-9]+(?:\.[0-9]+)?)\s*(?:years|yrs)/i);
 
       if (pMatch && rMatch && tMatch) {
-        const P = parseFloat(pMatch[1].replace(/,/g, ''));
+        const P = parseAmount(pMatch[1]);
         const r = parseFloat(rMatch[1]) / 100;
         const t = parseFloat(tMatch[1]);
         const calculatedFV = this.calculateCompoundFV(P, r, 1, t);
@@ -437,12 +456,12 @@ export class FinanceMathEngine {
 
     // Check Loan EMI
     if (qLower.includes('emi') || qLower.includes('loan payment') || qLower.includes('mortgage')) {
-      const pMatch = question.match(/(?:loan|borrowed|amount|of)\s*(?:[\$₹£€]\s*)?([0-9,]+(?:\.[0-9]+)?)/i);
+      const pMatch = question.match(amountPattern(String.raw`(?:loan|borrowed|amount|of)\s*(?:[\$₹£€]\s*)?<amount>`));
       const rMatch = question.match(/([0-9]+(?:\.[0-9]+)?)\s*%/);
       const tMatch = question.match(/([0-9]+(?:\.[0-9]+)?)\s*(years|yrs|months)/i);
 
       if (pMatch && rMatch && tMatch) {
-        const P = parseFloat(pMatch[1].replace(/,/g, ''));
+        const P = parseAmount(pMatch[1]);
         const r = parseFloat(rMatch[1]) / 100;
         // Convert using the unit written next to the number, not any "year" elsewhere in the question.
         const isMonths = tMatch[2].toLowerCase() === 'months';
@@ -460,13 +479,13 @@ export class FinanceMathEngine {
 
     // Check CAGR
     if (qLower.includes('cagr') || qLower.includes('compound annual growth rate')) {
-      const fromMatch = question.match(/(?:from|grew from|initial)\s*(?:[\$₹£€]\s*)?([0-9,]+(?:\.[0-9]+)?)/i);
-      const toMatch = question.match(/(?:to|final|became)\s*(?:[\$₹£€]\s*)?([0-9,]+(?:\.[0-9]+)?)/i);
+      const fromMatch = question.match(amountPattern(String.raw`(?:from|grew from|initial)\s*(?:[\$₹£€]\s*)?<amount>`));
+      const toMatch = question.match(amountPattern(String.raw`(?:to|final|became)\s*(?:[\$₹£€]\s*)?<amount>`));
       const tMatch = question.match(/in\s*([0-9]+(?:\.[0-9]+)?)\s*(?:years|yrs)/i);
 
       if (fromMatch && toMatch && tMatch) {
-        const vInitial = parseFloat(fromMatch[1].replace(/,/g, ''));
-        const vFinal = parseFloat(toMatch[1].replace(/,/g, ''));
+        const vInitial = parseAmount(fromMatch[1]);
+        const vFinal = parseAmount(toMatch[1]);
         const t = parseFloat(tMatch[1]);
 
         try {
@@ -486,13 +505,13 @@ export class FinanceMathEngine {
 
     // Check Emergency Fund Coverage (months = liquid savings / essential monthly expenses)
     if (qLower.includes('emergency fund') || qLower.includes('months of coverage') || qLower.includes('months of emergency')) {
-      const expensesMatch = question.match(/(?:expenses|spending)[^0-9]{0,30}(?:[\$₹£€]\s*)?([0-9,]+(?:\.[0-9]+)?)/i);
-      const savingsMatch = question.match(/(?:[\$₹£€]\s*)?([0-9,]+(?:\.[0-9]+)?)[^0-9]{0,30}(?:savings|saved)/i)
-        || question.match(/(?:savings|saved)[^0-9]{0,20}(?:[\$₹£€]\s*)?([0-9,]+(?:\.[0-9]+)?)/i);
+      const expensesMatch = question.match(amountPattern(String.raw`(?:expenses|spending)[^0-9]{0,30}(?:[\$₹£€]\s*)?<amount>`));
+      const savingsMatch = question.match(amountPattern(String.raw`(?:[\$₹£€]\s*)?<amount>[^0-9]{0,30}(?:savings|saved)`))
+        || question.match(amountPattern(String.raw`(?:savings|saved)[^0-9]{0,20}(?:[\$₹£€]\s*)?<amount>`));
 
       if (expensesMatch && savingsMatch) {
-        const expenses = parseFloat(expensesMatch[1].replace(/,/g, ''));
-        const savings = parseFloat(savingsMatch[1].replace(/,/g, ''));
+        const expenses = parseAmount(expensesMatch[1]);
+        const savings = parseAmount(savingsMatch[1]);
 
         try {
           const months = this.calculateEmergencyFundCoverage(savings, expenses);

@@ -165,3 +165,20 @@ test('autoRunChecks reads lakh and k amounts in the question and the answer', ()
   assert.equal(status(fund, 'It covers 6 months.'), 'passed');
   assert.equal(status(fund, 'It covers 9 months.'), 'failed');
 });
+
+test('autoRunChecks does not read "rate of 8.5%" as the loan amount', () => {
+  const q = 'Find the EMI at an interest rate of 8.5% on a loan of ₹50,00,000 for 20 years';
+  assert.equal(F.autoRunChecks(q, 'The EMI is about ₹43,391 per month.').status, 'passed');
+  assert.equal(F.autoRunChecks(q, 'The EMI is about ₹4,339 per month.').status, 'failed');
+});
+
+test('autoRunChecks does not read "rate of 8%" as the principal for compound interest', () => {
+  const q = 'Calculate the future value at an interest rate of 8% on a deposit of ₹10,000 for 5 years';
+  assert.equal(F.autoRunChecks(q, 'The future value is ₹14,693.28.').status, 'passed');
+  assert.equal(F.autoRunChecks(q, 'The future value is ₹11,000.').status, 'failed');
+});
+
+test('autoRunChecks skips, rather than misreads, a question whose only "of" amount is a percentage', () => {
+  const report = F.autoRunChecks('What is the compound interest of 8% per year for 5 years?', 'It is 14,693.28.');
+  assert.equal(report.status, 'skipped');
+});

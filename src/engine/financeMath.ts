@@ -4,8 +4,11 @@ import { UNIT_SUFFIX, unitMultiplier } from './amounts.js';
 
 Decimal.set({ precision: 20, rounding: Decimal.ROUND_HALF_UP });
 
-/** Regex source for an amount inside a question, with its optional unit ("50 lakh", "3,00,000", "50k"). */
-const AMOUNT = String.raw`([0-9][0-9,]*(?:\.[0-9]+)?${UNIT_SUFFIX.replace(/\((?!\?)/g, '(?:')})`;
+/**
+ * Regex source for an amount inside a question, with its optional unit ("50 lakh", "3,00,000", "50k").
+ * A number followed by a percent sign is a rate, not money, so "interest rate of 8.5%" is never read as 8.5.
+ */
+const AMOUNT = String.raw`((?![0-9][0-9,]*(?:\.[0-9]+)?\s*%)[0-9][0-9,]*(?:\.[0-9]+)?${UNIT_SUFFIX.replace(/\((?!\?)/g, '(?:')})`;
 
 /** Value of a string captured by AMOUNT. */
 function parseAmount(captured: string): number {

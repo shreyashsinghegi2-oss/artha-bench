@@ -192,6 +192,12 @@ If you use Artha Bench in your work, please cite it (GitHub also reads [CITATION
 
 ---
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the `npm run verify` check and what helps most. Wrong scores can be reported with the "Misscored answer" issue form.
+
+---
+
 ## Research Direction
 
 Artha Bench is intended to explore how financial AI systems can be evaluated beyond surface-level fluency, particularly around:

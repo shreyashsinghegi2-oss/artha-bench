@@ -1,0 +1,31 @@
+name: Misscored answer
+description: The evaluator or the deterministic engine scored a finance answer wrongly
+labels: [scoring]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+    validations:
+      required: true
+  - type: textarea
+    id: answer
+    attributes:
+      label: Answer that was scored
+      description: Do not include real personal financial data or account numbers.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Score and verdict you got
+      description: Overall score, any hard cap that applied, and whether the deterministic check passed.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected and why
+      description: For a calculation, give the formula and the correct figure. For a rule, link the official source.
+    validations:
+      required: true

@@ -13,6 +13,7 @@ import { BENCHMARK_SCENARIOS } from './src/data/scenarios.js';
 import { computeBatchMetrics } from './src/engine/batchMetrics.js';
 import { FixedWindowCounter } from './server/rateLimiter.js';
 import { computeVerificationCode } from './server/reportDigest.js';
+import { BoundedStore } from './server/boundedStore.js';
 
 dotenv.config();
 
@@ -62,8 +63,11 @@ app.use('/api', (req: Request, res: Response, next) => {
 });
 
 // In-Memory Storage for Reports & Batch Jobs
-const reportsStore = new Map<string, ComprehensiveEvaluationReport>();
-const batchesStore = new Map<string, BatchJob>();
+// Both stores are capped (oldest entries are dropped first) so memory stays bounded.
+const MAX_STORED_REPORTS = positiveIntFromEnv(process.env.ARTHA_MAX_STORED_REPORTS, 500);
+const MAX_STORED_BATCHES = positiveIntFromEnv(process.env.ARTHA_MAX_STORED_BATCHES, 50);
+const reportsStore = new BoundedStore<ComprehensiveEvaluationReport>(MAX_STORED_REPORTS);
+const batchesStore = new BoundedStore<BatchJob>(MAX_STORED_BATCHES);
 
 // 1. Health Route
 app.get('/api/health', async (_req: Request, res: Response) => {
@@ -263,7 +267,7 @@ app.post('/api/research-evidence', async (req: Request, res: Response) => {
 // 6. Reports Routes
 app.post('/api/reports', (req: Request, res: Response) => {
   const report: ComprehensiveEvaluationReport = req.body;
-  if (!report || !report.id) {
+  if (!report || typeof report.id !== 'string' || report.id.length === 0) {
     res.status(400).json({ error: 'Invalid report data.' });
     return;
   }
@@ -327,7 +331,8 @@ app.post('/api/batches', async (req: Request, res: Response) => {
     return;
   }
 
-  const jobId = 'batch-' + Date.now();
+  // The random suffix keeps two requests in the same millisecond from sharing an id.
+  const jobId = `batch-${Date.now()}-${randomUUID().slice(0, 8)}`;
   const batchJob: BatchJob = {
     id: jobId,
     createdAt: new Date().toISOString(),

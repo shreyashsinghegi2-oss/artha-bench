@@ -170,7 +170,7 @@ No model benchmark results are published yet. Batch runs need a valid `GROQ_API_
 - Model-based review depends on Groq-hosted models, so scores can vary between runs and between model versions.
 - The deterministic engine only checks scenarios it has formulas for. Other answers are reviewed by the models alone and the batch runner reports the deterministic pass rate as `n/a` when nothing could be checked.
 - Localization rules target Indian personal finance. Other jurisdictions are not covered.
-- Reports and batch jobs are held in server memory and are lost on restart.
+- Reports and batch jobs are held in server memory and are lost on restart. The stores are capped (newest 500 reports and 50 batch jobs by default, set with `ARTHA_MAX_STORED_REPORTS` and `ARTHA_MAX_STORED_BATCHES`), so older ones are dropped.
 - A report verification code detects edits to a report. It is not a digital signature: anyone can compute a code for content they wrote, so it does not prove that Artha Bench produced it.
 - This is a research prototype, not certified financial, legal or tax advice.
 

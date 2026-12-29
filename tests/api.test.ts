@@ -10,6 +10,8 @@ process.env.GROQ_API_KEY = '';
 process.env.ARTHA_RATE_LIMIT_MAX = '1000';
 process.env.ARTHA_TUTOR_RATE_LIMIT_MAX = '3';
 process.env.ARTHA_RATE_LIMIT_SALT = 'api-test-salt';
+process.env.ARTHA_MAX_STORED_REPORTS = '5';
+process.env.ARTHA_MAX_STORED_BATCHES = '2';
 
 let server: Server;
 let base = '';
@@ -91,6 +93,23 @@ describe('reports store', () => {
     assert.equal(status, 400);
   });
 
+  it('rejects a report whose id is not a non-empty string', async () => {
+    for (const id of [5, { nested: true }, ['x'], '']) {
+      const { status } = await postJson('/api/reports', { id, overallScore: 50 });
+      assert.equal(status, 400, JSON.stringify(id));
+    }
+  });
+
+  it('keeps only the newest reports once the configured cap is reached', async () => {
+    for (let i = 1; i <= 8; i += 1) {
+      assert.equal((await postJson('/api/reports', { id: `rep-cap-${i}`, overallScore: i })).status, 200);
+    }
+    assert.equal((await call('/api/reports/rep-cap-1')).status, 404);
+    assert.equal((await call('/api/reports/rep-cap-3')).status, 404);
+    assert.equal((await call('/api/reports/rep-cap-4')).status, 200);
+    assert.equal((await call('/api/reports/rep-cap-8')).status, 200);
+  });
+
   it('saves, reads, verifies and deletes a report', async () => {
     const saved = await postJson('/api/reports', signed);
     assert.equal(saved.status, 200);
@@ -156,6 +175,19 @@ describe('batches', () => {
     const read = await call(`/api/batches/${id}`);
     assert.equal(read.status, 200);
     assert.equal(read.body.id, id);
+  });
+
+  it('gives every batch its own id and keeps only the newest jobs', async () => {
+    const created = await Promise.all(
+      [1, 2, 3].map(() => postJson('/api/batches', { scenarioIds: ['scen-003'] })),
+    );
+    const ids = created.map((c) => c.body.id as string);
+    assert.equal(new Set(ids).size, 3);
+    // The cap is 2, so the first of the three jobs has been dropped.
+    const reads = await Promise.all(ids.map((id) => call(`/api/batches/${id}`)));
+    assert.equal(reads.filter((r) => r.status === 200).length, 2);
+    assert.equal(reads.filter((r) => r.status === 404).length, 1);
+    for (const id of ids) await postJson(`/api/batches/${id}/cancel`, {});
   });
 
   it('answers 400 to a malformed body and keeps serving requests', async () => {

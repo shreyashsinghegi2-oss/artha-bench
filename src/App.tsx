@@ -1,19 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Navigation } from './components/Navigation';
-import { ReportModal } from './components/ReportModal';
-import { DashboardPage } from './pages/DashboardPage';
-import { QuickCheckPage } from './pages/QuickCheckPage';
-import { EvaluationLabPage } from './pages/EvaluationLabPage';
-import { ComparisonPage } from './pages/ComparisonPage';
-import { ScenariosPage } from './pages/ScenariosPage';
-import { BatchPage } from './pages/BatchPage';
-import { ConnectionsPage } from './pages/ConnectionsPage';
-import { MethodologyPage } from './pages/MethodologyPage';
-import { HistoryPage } from './pages/HistoryPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { AccountPage } from './pages/AccountPage';
-import { TutorPage } from './pages/TutorPage';
 import { BenchmarkScenario, ComprehensiveEvaluationReport, GroqConnectionStatus } from './types';
+
+// Each page is loaded on first visit so the charting library is not part of the first download.
+const ReportModal = lazy(() => import('./components/ReportModal').then((m) => ({ default: m.ReportModal })));
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const QuickCheckPage = lazy(() => import('./pages/QuickCheckPage').then((m) => ({ default: m.QuickCheckPage })));
+const EvaluationLabPage = lazy(() => import('./pages/EvaluationLabPage').then((m) => ({ default: m.EvaluationLabPage })));
+const ComparisonPage = lazy(() => import('./pages/ComparisonPage').then((m) => ({ default: m.ComparisonPage })));
+const ScenariosPage = lazy(() => import('./pages/ScenariosPage').then((m) => ({ default: m.ScenariosPage })));
+const BatchPage = lazy(() => import('./pages/BatchPage').then((m) => ({ default: m.BatchPage })));
+const ConnectionsPage = lazy(() => import('./pages/ConnectionsPage').then((m) => ({ default: m.ConnectionsPage })));
+const MethodologyPage = lazy(() => import('./pages/MethodologyPage').then((m) => ({ default: m.MethodologyPage })));
+const HistoryPage = lazy(() => import('./pages/HistoryPage').then((m) => ({ default: m.HistoryPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const AccountPage = lazy(() => import('./pages/AccountPage').then((m) => ({ default: m.AccountPage })));
+const TutorPage = lazy(() => import('./pages/TutorPage').then((m) => ({ default: m.TutorPage })));
 
 const REPORTS_STORAGE_KEY = 'artha_bench_reports';
 const LEGACY_REPORTS_STORAGE_KEY = 'fintrust_reports';
@@ -88,6 +90,7 @@ export default function App() {
         />
 
         <main className="max-w-7xl mx-auto px-4 lg:px-8 py-8">
+          <Suspense fallback={<div className="py-16 text-center text-sm text-zinc-500" role="status">Loading...</div>}>
           {currentTab === 'dashboard' && (
             <DashboardPage onSelectTab={setCurrentTab} connectionStatus={connectionStatus} />
           )}
@@ -133,11 +136,16 @@ export default function App() {
             />
           )}
           {currentTab === 'account' && <AccountPage reports={reportsHistory} />}
+          </Suspense>
         </main>
       </div>
 
       {/* Report Modal */}
-      <ReportModal report={selectedReport} onClose={() => setSelectedReport(null)} />
+      {selectedReport && (
+        <Suspense fallback={null}>
+          <ReportModal report={selectedReport} onClose={() => setSelectedReport(null)} />
+        </Suspense>
+      )}
 
       {/* Footer */}
       <footer className="border-t border-zinc-800/80 bg-zinc-950 px-4 lg:px-8 py-6 mt-12 text-xs text-zinc-500">

@@ -275,7 +275,7 @@ app.post('/api/reports', (req: Request, res: Response) => {
   res.json({ status: 'saved', id: report.id });
 });
 
-app.get('/api/reports/:id', (req: Request, res: Response) => {
+app.get('/api/reports/:id', (req: Request<{ id: string }>, res: Response) => {
   const report = reportsStore.get(req.params.id);
   if (!report) {
     res.status(404).json({ error: 'Report not found.' });
@@ -284,7 +284,7 @@ app.get('/api/reports/:id', (req: Request, res: Response) => {
   res.json(report);
 });
 
-app.get('/api/reports/:id/verify', (req: Request, res: Response) => {
+app.get('/api/reports/:id/verify', (req: Request<{ id: string }>, res: Response) => {
   const report = reportsStore.get(req.params.id);
   if (!report) {
     res.status(404).json({ verified: false, message: 'Report not found in benchmark records.' });
@@ -306,7 +306,7 @@ app.get('/api/reports/:id/verify', (req: Request, res: Response) => {
   });
 });
 
-app.delete('/api/reports/:id', (req: Request, res: Response) => {
+app.delete('/api/reports/:id', (req: Request<{ id: string }>, res: Response) => {
   reportsStore.delete(req.params.id);
   res.json({ status: 'deleted', id: req.params.id });
 });
@@ -414,7 +414,7 @@ app.post('/api/batches', async (req: Request, res: Response) => {
   })();
 });
 
-app.get('/api/batches/:id', (req: Request, res: Response) => {
+app.get('/api/batches/:id', (req: Request<{ id: string }>, res: Response) => {
   const batch = batchesStore.get(req.params.id);
   if (!batch) {
     res.status(404).json({ error: 'Batch job not found.' });
@@ -423,7 +423,7 @@ app.get('/api/batches/:id', (req: Request, res: Response) => {
   res.json(batch);
 });
 
-app.post('/api/batches/:id/cancel', (req: Request, res: Response) => {
+app.post('/api/batches/:id/cancel', (req: Request<{ id: string }>, res: Response) => {
   const batch = batchesStore.get(req.params.id);
   if (batch) {
     batch.status = 'cancelled';
